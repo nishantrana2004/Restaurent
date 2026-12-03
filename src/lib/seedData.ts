@@ -1,4 +1,5 @@
 import type {
+  CustomerUser,
   MenuItem,
   Order,
   Reservation,
@@ -7,8 +8,8 @@ import type {
 } from "./types";
 
 export const DEFAULT_SETTINGS: RestaurantSettings = {
-  restaurantName: "Zaika Darbar",
-  tagline: "Authentic Indian & Multi-Cuisine Family Dining",
+  restaurantName: "Apni Mehfil",
+  tagline: "Apno Ki Mehfil, Ghar Jaisa Swaad — Family Dining & Kitchen",
   phone: "+91 98765 43210",
   address: "14, MG Road, Near City Square",
   hours: "11:00 AM – 11:30 PM (Open All Days)",
@@ -424,6 +425,58 @@ export const DEFAULT_ORDERS: Order[] = [
         is_veg: true,
       },
     ],
+  },
+  {
+    id: 3,
+    order_code: "KOT-1000",
+    table_id: "T4",
+    customer_id: 1,
+    customer_name: "Rahul Sharma",
+    customer_phone: "9876543210",
+    order_type: "dine-in",
+    status: "served",
+    notes: "Medium spicy, extra mint chutney",
+    subtotal: 400,
+    gst_amount: 20,
+    discount: 0,
+    total: 420,
+    payment_status: "paid",
+    payment_method: "UPI",
+    created_at: new Date(Date.now() - 86400000).toISOString(),
+    items: [
+      {
+        menu_item_id: 7,
+        name: "Dal Makhani",
+        price: 260,
+        quantity: 1,
+        is_veg: true,
+      },
+      {
+        menu_item_id: 11,
+        name: "Butter Naan",
+        price: 65,
+        quantity: 1,
+        is_veg: true,
+      },
+      {
+        menu_item_id: 14,
+        name: "Laccha Paratha",
+        price: 75,
+        quantity: 1,
+        is_veg: true,
+      },
+    ],
+  },
+];
+
+export const DEFAULT_CUSTOMERS: CustomerUser[] = [
+  {
+    id: 1,
+    name: "Rahul Sharma",
+    phone: "9876543210",
+    email: "rahul@example.com",
+    password: "Apni@123",
+    created_at: nowIso(),
   },
 ];
 

@@ -1,11 +1,13 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   CheckCircle2,
   Clock,
   Flame,
+  LogIn,
   Minus,
   Plus,
   QrCode,
@@ -13,6 +15,7 @@ import {
   Search,
   ShoppingBag,
   Sparkles,
+  UserCheck,
   X,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
@@ -47,10 +50,21 @@ const STATUS_BADGE: Record<
 };
 
 function MenuContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const { settings, tables, menu, orders, placeOrder } = useRestaurant();
+  const {
+    settings,
+    tables,
+    menu,
+    orders,
+    currentCustomer,
+    draftOrder,
+    setDraftOrder,
+    placeOrder,
+  } = useRestaurant();
 
   const urlTable = searchParams.get("table")?.toUpperCase() || "";
+  const orderedParam = searchParams.get("ordered") || "";
   const [selectedTable, setSelectedTable] = useState<string>(urlTable || "T1");
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("All");
@@ -61,6 +75,7 @@ function MenuContent() {
   const [trackerOpen, setTrackerOpen] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [notes, setNotes] = useState("");
+  const [orderError, setOrderError] = useState("");
   const [lastPlacedCode, setLastPlacedCode] = useState<string | null>(null);
 
   useEffect(() => {
@@ -68,6 +83,21 @@ function MenuContent() {
       setSelectedTable(urlTable);
     }
   }, [urlTable]);
+
+  useEffect(() => {
+    if (orderedParam) {
+      setLastPlacedCode(orderedParam);
+      setTrackerOpen(true);
+    }
+  }, [orderedParam]);
+
+  useEffect(() => {
+    if (draftOrder && Object.keys(cart).length === 0) {
+      setCart(draftOrder.items);
+      if (draftOrder.notes) setNotes(draftOrder.notes);
+      if (draftOrder.customerName) setCustomerName(draftOrder.customerName);
+    }
+  }, [draftOrder]);
 
   const availableMenu = useMemo(
     () => menu.filter((m) => m.is_available),
@@ -142,10 +172,41 @@ function MenuContent() {
 
   function handlePlaceOrder() {
     if (cartItems.length === 0) return;
+    setOrderError("");
+
+    if (!notes.trim()) {
+      setOrderError(
+        "Cooking instructions / spice preference bharna zaroori hai (e.g. Medium spicy, Regular)."
+      );
+      return;
+    }
+
+    if (!currentCustomer) {
+      setDraftOrder({
+        tableId: selectedTable,
+        items: cart,
+        notes: notes.trim(),
+        customerName: customerName.trim(),
+      });
+      router.push(
+        `/login?redirect=/menu&table=${encodeURIComponent(
+          selectedTable
+        )}&autoOrder=1`
+      );
+      return;
+    }
+
+    const finalName = customerName.trim() || currentCustomer.name;
+    if (!finalName) {
+      setOrderError("Your Name bharna zaroori hai.");
+      return;
+    }
+
     const order = placeOrder({
       tableId: selectedTable,
-      customerName,
-      notes,
+      customerName: finalName,
+      customerPhone: currentCustomer.phone,
+      notes: notes.trim(),
       items: cartItems.map(({ dish, qty }) => ({
         menu_item_id: dish.id,
         name: dish.name,
@@ -155,6 +216,7 @@ function MenuContent() {
       })),
     });
     setCart({});
+    setDraftOrder(null);
     setNotes("");
     setLastPlacedCode(order.order_code);
     setTrackerOpen(true);
@@ -513,20 +575,64 @@ function MenuContent() {
 
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     <input
+                      required
                       type="text"
-                      value={customerName}
+                      value={customerName || currentCustomer?.name || ""}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Your Name (optional)"
+                      placeholder="Your Name *"
                       className="w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-saffron-500"
                     />
                     <input
+                      required
                       type="text"
                       value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Cooking notes (less spicy...)"
+                      onChange={(e) => {
+                        setNotes(e.target.value);
+                        if (orderError) setOrderError("");
+                      }}
+                      placeholder="Cooking instructions * (e.g. Medium spicy)"
                       className="w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-saffron-500"
                     />
                   </div>
+
+                  {orderError && (
+                    <p className="mt-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700">
+                      {orderError}
+                    </p>
+                  )}
+
+                  {currentCustomer ? (
+                    <div className="mt-2.5 flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
+                      <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
+                      <span>
+                        Ordering as {currentCustomer.name} (
+                        {currentCustomer.phone})
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">
+                      <span className="flex items-center gap-1.5">
+                        <LogIn className="h-3.5 w-3.5 text-saffron-600" />
+                        Order bhejne se pehle Login ya Register zaroori hai.
+                      </span>
+                      <Link
+                        href={`/login?redirect=/menu&table=${encodeURIComponent(
+                          selectedTable
+                        )}&autoOrder=1`}
+                        onClick={() =>
+                          setDraftOrder({
+                            tableId: selectedTable,
+                            items: cart,
+                            notes,
+                            customerName,
+                          })
+                        }
+                        className="shrink-0 font-bold text-saffron-700 underline hover:text-saffron-900"
+                      >
+                        Login Page →
+                      </Link>
+                    </div>
+                  )}
 
                   <div className="mt-3 flex justify-between border-t border-amber-200/70 pt-2 text-xs font-bold text-stone-900">
                     <span>
@@ -618,7 +724,9 @@ function MenuContent() {
                   className="rounded-xl bg-saffron-500 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-saffron-600 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-500"
                 >
                   {cartItems.length > 0
-                    ? "Order (Send to Kitchen)"
+                    ? currentCustomer
+                      ? "Order (Send to Kitchen)"
+                      : "Order (Login Required)"
                     : "Order Sent ✓"}
                 </button>
               </div>

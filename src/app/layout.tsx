@@ -3,9 +3,9 @@ import "./globals.css";
 import { RestaurantProvider } from "@/context/RestaurantContext";
 
 export const metadata: Metadata = {
-  title: "Zaika Darbar | Restaurant, Digital Menu & POS",
+  title: "Apni Mehfil | Restaurant, Digital Menu & POS",
   description:
-    "Authentic Indian & Multi-Cuisine Family Restaurant — Customer Website, QR Digital Menu, Kitchen Display & Billing POS.",
+    "Apno Ki Mehfil, Ghar Jaisa Swaad — Customer Website, QR Digital Menu, Kitchen Display & Billing POS.",
 };
 
 export default function RootLayout({

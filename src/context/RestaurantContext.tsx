@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import {
+  DEFAULT_CUSTOMERS,
   DEFAULT_MENU,
   DEFAULT_ORDERS,
   DEFAULT_RESERVATIONS,
@@ -9,6 +10,7 @@ import {
   DEFAULT_TABLES,
 } from "@/lib/seedData";
 import type {
+  CustomerUser,
   MenuItem,
   Order,
   OrderItem,
@@ -18,8 +20,17 @@ import type {
   RestaurantTable,
   TableStatus,
 } from "@/lib/types";
+import { checkStrongPassword, isValidEmail } from "@/lib/validation";
 
-const STORAGE_KEY = "zaika_darbar_frontend_v1";
+const STORAGE_KEY = "apni_mehfil_frontend_v1";
+const LEGACY_STORAGE_KEY = "zaika_darbar_frontend_v1";
+
+interface DraftOrder {
+  tableId: string;
+  items: Record<number, number>;
+  notes: string;
+  customerName: string;
+}
 
 interface StoreState {
   settings: RestaurantSettings;
@@ -27,17 +38,41 @@ interface StoreState {
   menu: MenuItem[];
   orders: Order[];
   reservations: Reservation[];
+  customers: CustomerUser[];
+  currentCustomer: CustomerUser | null;
+  draftOrder: DraftOrder | null;
 }
 
 interface PlaceOrderInput {
   tableId: string;
   customerName?: string;
+  customerPhone?: string;
   notes?: string;
   items: OrderItem[];
 }
 
+interface AuthResult {
+  ok: boolean;
+  error?: string;
+  customer?: CustomerUser;
+}
+
 interface RestaurantContextValue extends StoreState {
   hydrated: boolean;
+  registerCustomer: (input: {
+    name: string;
+    phone: string;
+    email: string;
+    password: string;
+  }) => AuthResult;
+  loginCustomer: (phone: string, password: string) => AuthResult;
+  updateCustomerProfile: (input: {
+    name: string;
+    phone: string;
+    email: string;
+    newPassword?: string;
+  }) => AuthResult;
+  logoutCustomer: () => void;
   placeOrder: (input: PlaceOrderInput) => Order;
   updateOrderStatus: (orderId: number, status: OrderStatus) => void;
   settleTableBill: (
@@ -57,6 +92,7 @@ interface RestaurantContextValue extends StoreState {
   updateReservation: (id: number, patch: Partial<Reservation>) => void;
   deleteReservation: (id: number) => void;
   updateSettings: (patch: Partial<RestaurantSettings>) => void;
+  setDraftOrder: (draft: DraftOrder | null) => void;
   resetDemoData: () => void;
 }
 
@@ -66,6 +102,9 @@ const initialState: StoreState = {
   menu: DEFAULT_MENU,
   orders: DEFAULT_ORDERS,
   reservations: DEFAULT_RESERVATIONS,
+  customers: DEFAULT_CUSTOMERS,
+  currentCustomer: null,
+  draftOrder: null,
 };
 
 const RestaurantContext = createContext<RestaurantContextValue | null>(null);
@@ -80,15 +119,35 @@ export function RestaurantProvider({
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved =
+        localStorage.getItem(STORAGE_KEY) ||
+        localStorage.getItem(LEGACY_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<StoreState>;
+        const loadedSettings = parsed.settings ?? DEFAULT_SETTINGS;
+        const migratedSettings =
+          loadedSettings.restaurantName === "Zaika Darbar"
+            ? {
+                ...loadedSettings,
+                restaurantName: DEFAULT_SETTINGS.restaurantName,
+                tagline: DEFAULT_SETTINGS.tagline,
+              }
+            : loadedSettings;
+        const loadedCustomers = (parsed.customers ?? DEFAULT_CUSTOMERS).map(
+          (c) =>
+            c.phone === "9876543210" && c.password === "1234"
+              ? { ...c, password: "Apni@123" }
+              : c
+        );
         setState({
-          settings: parsed.settings ?? DEFAULT_SETTINGS,
+          settings: migratedSettings,
           tables: parsed.tables ?? DEFAULT_TABLES,
           menu: parsed.menu ?? DEFAULT_MENU,
           orders: parsed.orders ?? DEFAULT_ORDERS,
           reservations: parsed.reservations ?? DEFAULT_RESERVATIONS,
+          customers: loadedCustomers,
+          currentCustomer: parsed.currentCustomer ?? null,
+          draftOrder: parsed.draftOrder ?? null,
         });
       }
     } catch {
@@ -121,9 +180,195 @@ export function RestaurantProvider({
     });
   };
 
+  const registerCustomer = ({
+    name,
+    phone,
+    email,
+    password,
+  }: {
+    name: string;
+    phone: string;
+    email: string;
+    password: string;
+  }): AuthResult => {
+    const cleanName = name.trim();
+    const cleanPhone = phone.replace(/\s+/g, "").trim();
+    const cleanEmail = email.trim();
+    const cleanPass = password.trim();
+
+    if (!cleanName) {
+      return { ok: false, error: "Full Name bharna zaroori hai." };
+    }
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      return {
+        ok: false,
+        error: "Valid 10-digit Mobile Number bharna zaroori hai.",
+      };
+    }
+    if (!cleanEmail || !isValidEmail(cleanEmail)) {
+      return { ok: false, error: "Valid Email address bharna zaroori hai." };
+    }
+
+    const passCheck = checkStrongPassword(cleanPass);
+    if (!passCheck.isValid) {
+      return { ok: false, error: passCheck.error };
+    }
+
+    const phoneExists = state.customers.some((c) => c.phone === cleanPhone);
+    if (phoneExists) {
+      return {
+        ok: false,
+        error: "This mobile number is already registered. Please Login.",
+      };
+    }
+
+    const emailExists = state.customers.some(
+      (c) => (c.email || "").toLowerCase() === cleanEmail.toLowerCase()
+    );
+    if (emailExists) {
+      return {
+        ok: false,
+        error: "This email address is already registered. Please Login.",
+      };
+    }
+
+    const nextId =
+      state.customers.reduce((max, c) => Math.max(max, c.id), 0) + 1;
+    const created: CustomerUser = {
+      id: nextId,
+      name: cleanName,
+      phone: cleanPhone,
+      email: cleanEmail,
+      password: cleanPass,
+      created_at: new Date().toISOString(),
+    };
+
+    commit((prev) => ({
+      ...prev,
+      customers: [...prev.customers, created],
+      currentCustomer: created,
+    }));
+
+    return { ok: true, customer: created };
+  };
+
+  const loginCustomer = (identifier: string, password: string): AuthResult => {
+    const cleanInput = identifier.trim();
+    const cleanPhone = cleanInput.replace(/\s+/g, "");
+    const cleanEmail = cleanInput.toLowerCase();
+    const cleanPass = password.trim();
+
+    const found = state.customers.find(
+      (c) =>
+        (c.phone === cleanPhone ||
+          (c.email && c.email.toLowerCase() === cleanEmail)) &&
+        c.password === cleanPass
+    );
+    if (!found) {
+      return {
+        ok: false,
+        error: "Invalid mobile number / email or password.",
+      };
+    }
+    commit((prev) => ({
+      ...prev,
+      currentCustomer: found,
+    }));
+    return { ok: true, customer: found };
+  };
+
+  const logoutCustomer = () => {
+    commit((prev) => ({
+      ...prev,
+      currentCustomer: null,
+    }));
+  };
+
+  const updateCustomerProfile = ({
+    name,
+    phone,
+    email,
+    newPassword,
+  }: {
+    name: string;
+    phone: string;
+    email: string;
+    newPassword?: string;
+  }): AuthResult => {
+    if (!state.currentCustomer) {
+      return { ok: false, error: "Please login first." };
+    }
+    const cleanName = name.trim();
+    const cleanPhone = phone.replace(/\s+/g, "").trim();
+    const cleanEmail = email.trim();
+
+    if (!cleanName) {
+      return { ok: false, error: "Full Name bharna zaroori hai." };
+    }
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      return {
+        ok: false,
+        error: "Valid 10-digit Mobile Number bharna zaroori hai.",
+      };
+    }
+    if (!cleanEmail || !isValidEmail(cleanEmail)) {
+      return { ok: false, error: "Valid Email address bharna zaroori hai." };
+    }
+
+    const phoneConflict = state.customers.some(
+      (c) => c.id !== state.currentCustomer!.id && c.phone === cleanPhone
+    );
+    if (phoneConflict) {
+      return {
+        ok: false,
+        error: "This mobile number is already used by another account.",
+      };
+    }
+
+    const emailConflict = state.customers.some(
+      (c) =>
+        c.id !== state.currentCustomer!.id &&
+        (c.email || "").toLowerCase() === cleanEmail.toLowerCase()
+    );
+    if (emailConflict) {
+      return {
+        ok: false,
+        error: "This email is already used by another account.",
+      };
+    }
+
+    let finalPassword = state.currentCustomer.password;
+    if (newPassword !== undefined && newPassword.trim() !== "") {
+      const check = checkStrongPassword(newPassword.trim());
+      if (!check.isValid) {
+        return { ok: false, error: check.error };
+      }
+      finalPassword = newPassword.trim();
+    }
+
+    const updatedUser: CustomerUser = {
+      ...state.currentCustomer,
+      name: cleanName,
+      phone: cleanPhone,
+      email: cleanEmail,
+      password: finalPassword,
+    };
+
+    commit((prev) => ({
+      ...prev,
+      currentCustomer: updatedUser,
+      customers: prev.customers.map((c) =>
+        c.id === updatedUser.id ? updatedUser : c
+      ),
+    }));
+
+    return { ok: true, customer: updatedUser };
+  };
+
   const placeOrder = ({
     tableId,
     customerName = "",
+    customerPhone = "",
     notes = "",
     items,
   }: PlaceOrderInput): Order => {
@@ -148,7 +393,10 @@ export function RestaurantProvider({
       id: nextId,
       order_code: `KOT-${1000 + nextId}`,
       table_id: tableId,
-      customer_name: customerName.trim(),
+      customer_id: state.currentCustomer?.id,
+      customer_name: customerName.trim() || state.currentCustomer?.name || "",
+      customer_phone:
+        customerPhone.trim() || state.currentCustomer?.phone || "",
       order_type: tableId === "TAKEAWAY" ? "takeaway" : "dine-in",
       status: "pending",
       notes: notes.trim(),
@@ -351,6 +599,13 @@ export function RestaurantProvider({
     }));
   };
 
+  const setDraftOrder = (draft: DraftOrder | null) => {
+    commit((prev) => ({
+      ...prev,
+      draftOrder: draft,
+    }));
+  };
+
   const resetDemoData = () => {
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -365,6 +620,10 @@ export function RestaurantProvider({
       value={{
         ...state,
         hydrated,
+        registerCustomer,
+        loginCustomer,
+        updateCustomerProfile,
+        logoutCustomer,
         placeOrder,
         updateOrderStatus,
         settleTableBill,
@@ -378,6 +637,7 @@ export function RestaurantProvider({
         updateReservation,
         deleteReservation,
         updateSettings,
+        setDraftOrder,
         resetDemoData,
       }}
     >

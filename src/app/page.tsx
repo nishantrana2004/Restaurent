@@ -39,8 +39,8 @@ export default function HomePage() {
   function handleReserve(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg("");
-    if (!name.trim() || !phone.trim()) {
-      setErrorMsg("Please enter your name and phone number.");
+    if (!name.trim() || !phone.trim() || !notes.trim()) {
+      setErrorMsg("Please fill all required fields including Special Request.");
       return;
     }
     const created = addReservation({
@@ -379,13 +379,14 @@ export default function HomePage() {
 
               <div className="mt-4">
                 <label className="block text-xs font-semibold text-stone-700">
-                  Special Request (Optional)
+                  Special Request / Occasion *
                 </label>
                 <input
+                  required
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Window seat, birthday cake, high chair..."
+                  placeholder="Window seat, regular family dinner, birthday cake..."
                   className="mt-1.5 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm outline-none focus:border-saffron-500 focus:ring-2 focus:ring-saffron-200"
                 />
               </div>

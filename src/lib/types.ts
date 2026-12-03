@@ -43,11 +43,22 @@ export interface OrderItem {
   is_veg: boolean;
 }
 
+export interface CustomerUser {
+  id: number;
+  name: string;
+  phone: string;
+  email?: string;
+  password: string;
+  created_at: string;
+}
+
 export interface Order {
   id: number;
   order_code: string;
   table_id: string;
+  customer_id?: number;
   customer_name: string;
+  customer_phone?: string;
   order_type: "dine-in" | "takeaway";
   status: OrderStatus;
   notes: string;

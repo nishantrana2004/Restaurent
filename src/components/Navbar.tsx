@@ -2,12 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChefHat, LayoutDashboard, UtensilsCrossed } from "lucide-react";
+import {
+  ChefHat,
+  LayoutDashboard,
+  LogIn,
+  LogOut,
+  UserCircle2,
+  UtensilsCrossed,
+} from "lucide-react";
 import { useRestaurant } from "@/context/RestaurantContext";
 
 export function Navbar() {
   const pathname = usePathname();
-  const { settings, orders, tables } = useRestaurant();
+  const { settings, orders, tables, currentCustomer, logoutCustomer } =
+    useRestaurant();
 
   // Count distinct tables (plus takeaway if active) with active/unpaid orders
   const activeTableKeys = new Set(
@@ -67,6 +75,54 @@ export function Navbar() {
           >
             Book Table
           </Link>
+
+          {currentCustomer ? (
+            <div
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition ${
+                pathname.startsWith("/profile")
+                  ? "border-saffron-500 bg-saffron-500 text-white"
+                  : "border-amber-200 bg-amber-50 text-amber-900"
+              }`}
+            >
+              <Link
+                href="/profile"
+                title="View Profile & Order History"
+                className="inline-flex items-center gap-1.5 rounded px-1 py-0.5 hover:underline"
+              >
+                <UserCircle2
+                  className={`h-4 w-4 ${
+                    pathname.startsWith("/profile")
+                      ? "text-white"
+                      : "text-saffron-600"
+                  }`}
+                />
+                <span className="max-w-20 truncate">
+                  {currentCustomer.name.split(" ")[0]}
+                </span>
+              </Link>
+              <button
+                onClick={logoutCustomer}
+                title="Logout"
+                className={`ml-0.5 rounded p-0.5 ${
+                  pathname.startsWith("/profile")
+                    ? "text-white/90 hover:bg-saffron-600"
+                    : "text-amber-700 hover:bg-amber-200/60"
+                }`}
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : (
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1 rounded-lg border border-saffron-300 bg-saffron-50 px-3 py-2 text-xs font-bold text-saffron-800 transition hover:bg-saffron-100"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Login / Register</span>
+              <span className="sm:hidden">Login</span>
+            </Link>
+          )}
+
           <Link
             href="/dashboard"
             className={`relative inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition ${

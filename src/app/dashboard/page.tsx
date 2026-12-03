@@ -1075,15 +1075,19 @@ export default function DashboardPage() {
 
             <div className="border-t bg-stone-50 p-4">
               <input
+                required
                 type="text"
                 value={posNotes}
                 onChange={(e) => setPosNotes(e.target.value)}
-                placeholder="Kitchen notes (optional)..."
-                className="mb-3 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs outline-none"
+                placeholder="Kitchen / spice notes * (e.g. Regular, Dine-in)"
+                className="mb-3 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs outline-none focus:border-saffron-500"
               />
               <button
                 onClick={handlePosSubmit}
-                disabled={Object.values(posCart).every((q) => q === 0)}
+                disabled={
+                  Object.values(posCart).every((q) => q === 0) ||
+                  !posNotes.trim()
+                }
                 className="w-full rounded-xl bg-stone-900 py-3 text-xs font-bold text-white hover:bg-stone-800 disabled:opacity-50"
               >
                 Send KOT to Kitchen (

@@ -129,9 +129,10 @@ export function MenuManagerTab() {
 
           <div>
             <label className="block text-xs font-semibold text-stone-700">
-              Description
+              Description *
             </label>
             <textarea
+              required
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
