@@ -17,6 +17,7 @@ import {
   UtensilsCrossed,
   X,
 } from "lucide-react";
+import { BackToHome } from "@/components/BackToHome";
 import { Navbar } from "@/components/Navbar";
 import { VegBadge } from "@/components/VegBadge";
 import { MenuManagerTab } from "@/components/dashboard/MenuManagerTab";
@@ -74,6 +75,7 @@ export default function DashboardPage() {
     updateReservation,
     deleteReservation,
     updateSettings,
+    clearAllOrdersHistory,
     resetDemoData,
   } = useRestaurant();
 
@@ -81,6 +83,9 @@ export default function DashboardPage() {
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
   const [activeTab, setActiveTab] = useState<DashTab>("tables");
+  const [kitchenFilter, setKitchenFilter] = useState<
+    "all" | "active" | "cancelled" | "served"
+  >("all");
 
   // Modals
   const [billTableId, setBillTableId] = useState<string | null>(null);
@@ -117,6 +122,29 @@ export default function DashboardPage() {
       ),
     [orders]
   );
+
+  const cancelledKitchenOrders = useMemo(
+    () => orders.filter((o) => o.status === "cancelled"),
+    [orders]
+  );
+
+  const servedKitchenOrders = useMemo(
+    () => orders.filter((o) => o.status === "served"),
+    [orders]
+  );
+
+  const visibleKitchenOrders = useMemo(() => {
+    if (kitchenFilter === "active") return kitchenOrders;
+    if (kitchenFilter === "cancelled") return cancelledKitchenOrders;
+    if (kitchenFilter === "served") return servedKitchenOrders;
+    return orders;
+  }, [
+    kitchenFilter,
+    orders,
+    kitchenOrders,
+    cancelledKitchenOrders,
+    servedKitchenOrders,
+  ]);
 
   const activeOrderTableCount = useMemo(() => {
     const keys = new Set(
@@ -202,10 +230,11 @@ export default function DashboardPage() {
     return (
       <div className="min-h-screen">
         <Navbar />
-        <div className="mx-auto flex max-w-md flex-col items-center px-4 py-20">
+        <div className="mx-auto flex max-w-md flex-col px-4 pt-6 pb-20">
+          <BackToHome currentLabel="Staff POS Login" />
           <form
             onSubmit={handleLogin}
-            className="w-full rounded-2xl border border-amber-200 bg-white p-7 shadow-sm"
+            className="mt-6 w-full rounded-2xl border border-amber-200 bg-white p-7 shadow-sm"
           >
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-900 text-amber-300">
               <Lock className="h-5 w-5" />
@@ -253,9 +282,10 @@ export default function DashboardPage() {
     <div className="min-h-screen pb-16">
       <Navbar />
 
-      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
+      <div className="mx-auto max-w-7xl px-3 pt-4 sm:px-6 sm:pt-6">
+        <BackToHome currentLabel="Staff POS" />
         {/* Top Metrics Bar */}
-        <div className="no-print grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="no-print grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
           <div className="rounded-2xl border border-amber-200/70 bg-white p-4 shadow-xs">
             <p className="text-xs font-semibold text-stone-500">
               Active Order Tables
@@ -304,7 +334,11 @@ export default function DashboardPage() {
           {(
             [
               ["tables", `Tables & POS (${activeOrderTableCount})`, UtensilsCrossed],
-              ["kitchen", `Kitchen Display (${kitchenOrders.length})`, ChefHat],
+              [
+                "kitchen",
+                `Kitchen & History (${orders.length})`,
+                ChefHat,
+              ],
               ["menu", "Menu Manager", ShoppingBag],
               ["qr", "Table QR Codes", QrCode],
               ["reservations", "Reservations & Sales", BarChart3],
@@ -314,11 +348,10 @@ export default function DashboardPage() {
             <button
               key={id}
               onClick={() => setActiveTab(id)}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
-                activeTab === id
-                  ? "bg-stone-900 text-white shadow-sm"
-                  : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-100"
-              }`}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition sm:text-sm ${activeTab === id
+                ? "bg-stone-900 text-white shadow-sm"
+                : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-100"
+                }`}
             >
               <Icon className="h-4 w-4" />
               <span>{label}</span>
@@ -401,11 +434,10 @@ export default function DashboardPage() {
                   return (
                     <div
                       key={t.id}
-                      className={`flex flex-col justify-between rounded-2xl border p-4 shadow-xs transition ${
-                        isUpdated
-                          ? "border-2 border-saffron-500 bg-saffron-50/40"
-                          : style.card
-                      }`}
+                      className={`flex flex-col justify-between rounded-2xl border p-4 shadow-xs transition ${isUpdated
+                        ? "border-2 border-saffron-500 bg-saffron-50/40"
+                        : style.card
+                        }`}
                     >
                       <div>
                         <div className="flex items-center justify-between gap-1">
@@ -539,25 +571,79 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* TAB 2: KITCHEN DISPLAY (KOT) */}
+          {/* TAB 2: KITCHEN DISPLAY (KOT) & HISTORY */}
           {activeTab === "kitchen" && (
             <div>
-              <div className="mb-4">
-                <h2 className="text-xl font-bold text-stone-900">
-                  Kitchen Display System (KOT)
-                </h2>
-                <p className="text-xs text-stone-500">
-                  Live tickets from Customer QR Menu &amp; Waiter POS.
-                </p>
+              <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold text-stone-900">
+                    Kitchen Display &amp; Order History
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    Live tickets &amp; full kitchen history (including cancelled
+                    orders updated live).
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      ["all", `All (${orders.length})`],
+                      ["active", `Active (${kitchenOrders.length})`],
+                      [
+                        "cancelled",
+                        `Cancelled (${cancelledKitchenOrders.length})`,
+                      ],
+                      ["served", `Served (${servedKitchenOrders.length})`],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setKitchenFilter(key)}
+                      className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${kitchenFilter === key
+                        ? key === "cancelled"
+                          ? "border-rose-600 bg-rose-600 text-white"
+                          : "border-stone-900 bg-stone-900 text-white"
+                        : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                        }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  {orders.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearAllOrdersHistory}
+                      className="inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Clear All History
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {kitchenOrders.length === 0 ? (
+              {cancelledKitchenOrders.length > 0 && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-900">
+                  <span>
+                    ⚠{" "}
+                    <strong>
+                      {cancelledKitchenOrders.length} Cancelled Order(s)
+                    </strong>{" "}
+                    in Kitchen History — please check red tickets before
+                    cooking!
+                  </span>
+                </div>
+              )}
+
+              {visibleKitchenOrders.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-12 text-center text-sm text-stone-500">
-                  All caught up! No pending orders in the kitchen.
+                  No orders in this kitchen view yet.
                 </div>
               ) : (
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  {kitchenOrders.map((ord) => {
+                  {visibleKitchenOrders.map((ord) => {
                     const sameTableUnpaid = unpaidOrders.filter(
                       (u) => u.table_id === ord.table_id
                     );
@@ -566,22 +652,36 @@ export default function DashboardPage() {
                       Infinity
                     );
                     const isTableAddon =
-                      ord.is_addon ||
-                      (sameTableUnpaid.length > 1 &&
-                        ord.id !== earliestOnTableId);
+                      ord.status !== "cancelled" &&
+                      (ord.is_addon ||
+                        (sameTableUnpaid.length > 1 &&
+                          ord.id !== earliestOnTableId));
+                    const isCancelled = ord.status === "cancelled";
+                    const isServed = ord.status === "served";
 
                     return (
                       <div
                         key={ord.id}
-                        className={`flex flex-col justify-between rounded-2xl border-2 bg-white p-5 shadow-sm ${
-                          ord.status === "pending"
-                            ? "border-amber-400"
-                            : ord.status === "preparing"
-                            ? "border-saffron-500"
-                            : "border-emerald-500"
-                        }`}
+                        className={`flex flex-col justify-between rounded-2xl border-2 p-5 shadow-sm ${isCancelled
+                          ? "border-rose-400 bg-rose-50/40"
+                          : isServed
+                            ? "border-stone-200 bg-stone-50/70"
+                            : ord.status === "pending"
+                              ? "border-amber-400 bg-white"
+                              : ord.status === "preparing"
+                                ? "border-saffron-500 bg-white"
+                                : "border-emerald-500 bg-white"
+                          }`}
                       >
                         <div>
+                          {isCancelled && (
+                            <div className="mb-2.5 rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-extrabold text-white">
+                              {ord.cancelled_by === "staff"
+                                ? "CANCEL BY STAFF"
+                                : "CANCEL BY USER"}{" "}
+                              · STOP COOKING
+                            </div>
+                          )}
                           {isTableAddon && (
                             <div className="mb-2.5 rounded-lg bg-saffron-100 px-2.5 py-1 text-[11px] font-extrabold text-saffron-900">
                               UPDATED ORDER · +Added Items for {ord.table_id}
@@ -600,88 +700,140 @@ export default function DashboardPage() {
                               </h3>
                             </div>
                             <span
-                              className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ${
-                                ord.status === "pending"
-                                  ? "bg-amber-100 text-amber-800"
-                                  : ord.status === "preparing"
-                                  ? "bg-orange-100 text-orange-800"
-                                  : "bg-emerald-100 text-emerald-800"
-                              }`}
+                              className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ${isCancelled
+                                ? "bg-rose-100 text-rose-800"
+                                : isServed
+                                  ? "bg-stone-200 text-stone-700"
+                                  : ord.status === "pending"
+                                    ? "bg-amber-100 text-amber-800"
+                                    : ord.status === "preparing"
+                                      ? "bg-orange-100 text-orange-800"
+                                      : "bg-emerald-100 text-emerald-800"
+                                }`}
                             >
                               {ord.status}
                             </span>
                           </div>
 
-                        <p className="mt-1 flex items-center gap-1 text-[11px] text-stone-400">
-                          <Clock className="h-3 w-3" />
-                          {new Date(ord.created_at).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </p>
-
-                        <ul className="mt-3 divide-y divide-stone-100 border-t pt-2">
-                          {ord.items.map((it, idx) => (
-                            <li
-                              key={idx}
-                              className="flex items-center justify-between py-1.5 text-sm"
-                            >
-                              <div className="flex items-center gap-2">
-                                <VegBadge isVeg={it.is_veg} />
-                                <span className="font-semibold text-stone-800">
-                                  {it.name}
-                                </span>
-                              </div>
-                              <span className="rounded-md bg-stone-100 px-2 py-0.5 text-xs font-extrabold text-stone-900">
-                                ×{it.quantity}
+                          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-stone-400">
+                            <Clock className="h-3 w-3" />
+                            <span>
+                              Ordered:{" "}
+                              {new Date(ord.created_at).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                            {ord.updated_at && (
+                              <span>
+                                · Updated:{" "}
+                                {new Date(ord.updated_at).toLocaleTimeString([], {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
                               </span>
-                            </li>
-                          ))}
-                        </ul>
+                            )}
+                          </p>
 
-                        {ord.notes && (
-                          <div className="mt-3 rounded-xl bg-amber-50 p-2.5 text-xs font-medium text-amber-900">
-                            Note: {ord.notes}
+                          <ul className="mt-3 divide-y divide-stone-100 border-t pt-2">
+                            {ord.items.map((it, idx) => (
+                              <li
+                                key={idx}
+                                className="flex items-center justify-between py-1.5 text-sm"
+                              >
+                                <div className="flex items-center gap-2">
+                                  <VegBadge isVeg={it.is_veg} />
+                                  <span
+                                    className={`font-semibold ${isCancelled
+                                      ? "line-through text-stone-400"
+                                      : "text-stone-800"
+                                      }`}
+                                  >
+                                    {it.name}
+                                  </span>
+                                </div>
+                                <span
+                                  className={`rounded-md px-2 py-0.5 text-xs font-extrabold ${isCancelled
+                                    ? "bg-rose-100 text-rose-700 line-through"
+                                    : "bg-stone-100 text-stone-900"
+                                    }`}
+                                >
+                                  ×{it.quantity}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+
+                          {ord.notes && (
+                            <div className="mt-3 rounded-xl bg-amber-50 p-2.5 text-xs font-medium text-amber-900">
+                              Note: {ord.notes}
+                            </div>
+                          )}
+                        </div>
+
+                        {!isCancelled && !isServed ? (
+                          <div className="mt-4 flex gap-2 border-t pt-3">
+                            {ord.status === "pending" && (
+                              <button
+                                onClick={() =>
+                                  updateOrderStatus(ord.id, "preparing", "staff")
+                                }
+                                className="flex-1 rounded-xl bg-saffron-500 py-2.5 text-xs font-bold text-white hover:bg-saffron-600"
+                              >
+                                Start Preparing
+                              </button>
+                            )}
+                            {ord.status === "preparing" && (
+                              <button
+                                onClick={() =>
+                                  updateOrderStatus(ord.id, "ready", "staff")
+                                }
+                                className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+                              >
+                                Mark Ready
+                              </button>
+                            )}
+                            {ord.status === "ready" && (
+                              <button
+                                onClick={() =>
+                                  updateOrderStatus(ord.id, "served", "staff")
+                                }
+                                className="flex-1 rounded-xl bg-stone-900 py-2.5 text-xs font-bold text-white hover:bg-stone-800"
+                              >
+                                Mark Served
+                              </button>
+                            )}
+                            <button
+                              onClick={() =>
+                                updateOrderStatus(
+                                  ord.id,
+                                  "cancelled" as OrderStatus,
+                                  "staff"
+                                )
+                              }
+                              className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="mt-4 flex items-center justify-between border-t pt-3 text-[11px] font-semibold text-stone-500">
+                            <span>
+                              {isCancelled
+                                ? ord.cancelled_by === "staff"
+                                  ? "Cancel by Staff (not billed)"
+                                  : "Cancel by User (not billed)"
+                                : `Completed · ${ord.payment_status === "paid"
+                                  ? `Paid (${ord.payment_method || "Cash"})`
+                                  : "Bill Open"
+                                }`}
+                            </span>
+                            <span>
+                              {settings.currency}
+                              {ord.total.toFixed(2)}
+                            </span>
                           </div>
                         )}
-                      </div>
-
-                      <div className="mt-4 flex gap-2 border-t pt-3">
-                        {ord.status === "pending" && (
-                          <button
-                            onClick={() =>
-                              updateOrderStatus(ord.id, "preparing")
-                            }
-                            className="flex-1 rounded-xl bg-saffron-500 py-2.5 text-xs font-bold text-white hover:bg-saffron-600"
-                          >
-                            Start Preparing
-                          </button>
-                        )}
-                        {ord.status === "preparing" && (
-                          <button
-                            onClick={() => updateOrderStatus(ord.id, "ready")}
-                            className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
-                          >
-                            Mark Ready
-                          </button>
-                        )}
-                        {ord.status === "ready" && (
-                          <button
-                            onClick={() => updateOrderStatus(ord.id, "served")}
-                            className="flex-1 rounded-xl bg-stone-900 py-2.5 text-xs font-bold text-white hover:bg-stone-800"
-                          >
-                            Mark Served
-                          </button>
-                        )}
-                          <button
-                            onClick={() =>
-                              updateOrderStatus(ord.id, "cancelled" as OrderStatus)
-                            }
-                            className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
-                          >
-                            Cancel
-                          </button>
-                        </div>
                       </div>
                     );
                   })}
@@ -901,7 +1053,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t pt-4">
                   <button
                     onClick={() => {
                       setSavedMsg("Changes auto-saved in browser!");
@@ -911,13 +1063,26 @@ export default function DashboardPage() {
                   >
                     Save Settings
                   </button>
-                  <button
-                    onClick={resetDemoData}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Reset Demo Data
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => {
+                        clearAllOrdersHistory();
+                        setSavedMsg("All users' order history deleted!");
+                        setTimeout(() => setSavedMsg(""), 2500);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Clear Order History
+                    </button>
+                    <button
+                      onClick={resetDemoData}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Reset Demo Data
+                    </button>
+                  </div>
                 </div>
                 {savedMsg && (
                   <p className="mt-2 text-xs font-semibold text-emerald-700">

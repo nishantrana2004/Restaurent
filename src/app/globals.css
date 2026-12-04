@@ -6,10 +6,12 @@
   color-scheme: light;
 }
 
+html,
 body {
   background-color: #faf7f2;
   color: #1f1a17;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
 }
 
 @media print {

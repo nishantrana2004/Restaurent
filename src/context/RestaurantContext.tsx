@@ -22,7 +22,9 @@ import type {
 } from "@/lib/types";
 import { checkStrongPassword, isValidEmail } from "@/lib/validation";
 
-const STORAGE_KEY = "apni_mehfil_frontend_v1";
+const STORAGE_KEY = "apni_mehfil_frontend_v3";
+const PREV_STORAGE_KEY_V2 = "apni_mehfil_frontend_v2";
+const PREV_STORAGE_KEY = "apni_mehfil_frontend_v1";
 const LEGACY_STORAGE_KEY = "zaika_darbar_frontend_v1";
 
 interface DraftOrder {
@@ -74,7 +76,11 @@ interface RestaurantContextValue extends StoreState {
   }) => AuthResult;
   logoutCustomer: () => void;
   placeOrder: (input: PlaceOrderInput) => Order;
-  updateOrderStatus: (orderId: number, status: OrderStatus) => void;
+  updateOrderStatus: (
+    orderId: number,
+    status: OrderStatus,
+    actor?: "user" | "staff"
+  ) => void;
   settleTableBill: (
     tableId: string,
     paymentMethod: string,
@@ -93,6 +99,7 @@ interface RestaurantContextValue extends StoreState {
   deleteReservation: (id: number) => void;
   updateSettings: (patch: Partial<RestaurantSettings>) => void;
   setDraftOrder: (draft: DraftOrder | null) => void;
+  clearAllOrdersHistory: () => void;
   resetDemoData: () => void;
 }
 
@@ -119,36 +126,109 @@ export function RestaurantProvider({
 
   useEffect(() => {
     try {
-      const saved =
-        localStorage.getItem(STORAGE_KEY) ||
-        localStorage.getItem(LEGACY_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Partial<StoreState>;
+      const currentSaved = localStorage.getItem(STORAGE_KEY);
+      const prevSaved =
+        !currentSaved &&
+        (localStorage.getItem(PREV_STORAGE_KEY_V2) ||
+          localStorage.getItem(PREV_STORAGE_KEY) ||
+          localStorage.getItem(LEGACY_STORAGE_KEY));
+
+      if (currentSaved) {
+        const parsed = JSON.parse(currentSaved) as Partial<StoreState>;
         const loadedSettings = parsed.settings ?? DEFAULT_SETTINGS;
-        const migratedSettings =
-          loadedSettings.restaurantName === "Zaika Darbar"
+        const migratedSettings = {
+          ...loadedSettings,
+          restaurantName:
+            loadedSettings.restaurantName === "Zaika Darbar"
+              ? DEFAULT_SETTINGS.restaurantName
+              : loadedSettings.restaurantName,
+          tagline:
+            loadedSettings.restaurantName === "Zaika Darbar"
+              ? DEFAULT_SETTINGS.tagline
+              : loadedSettings.tagline,
+          phone:
+            loadedSettings.phone === "+91 98765 43210"
+              ? DEFAULT_SETTINGS.phone
+              : loadedSettings.phone,
+        };
+        const migrateCustomer = (c: CustomerUser): CustomerUser =>
+          c.phone === "9876543210" || c.email === "rahul@example.com"
             ? {
-                ...loadedSettings,
-                restaurantName: DEFAULT_SETTINGS.restaurantName,
-                tagline: DEFAULT_SETTINGS.tagline,
-              }
-            : loadedSettings;
+              ...c,
+              name: "Nishant Rana",
+              phone: "9720656190",
+              email: "nishantrana9720@gmail.com",
+              password: c.password === "1234" ? "Apni@123" : c.password,
+            }
+            : c;
         const loadedCustomers = (parsed.customers ?? DEFAULT_CUSTOMERS).map(
-          (c) =>
-            c.phone === "9876543210" && c.password === "1234"
-              ? { ...c, password: "Apni@123" }
-              : c
+          migrateCustomer
         );
+        const migratedCurrent = parsed.currentCustomer
+          ? migrateCustomer(parsed.currentCustomer)
+          : null;
         setState({
           settings: migratedSettings,
           tables: parsed.tables ?? DEFAULT_TABLES,
           menu: parsed.menu ?? DEFAULT_MENU,
-          orders: parsed.orders ?? DEFAULT_ORDERS,
+          orders: parsed.orders ?? [],
           reservations: parsed.reservations ?? DEFAULT_RESERVATIONS,
           customers: loadedCustomers,
-          currentCustomer: parsed.currentCustomer ?? null,
+          currentCustomer: migratedCurrent,
           draftOrder: parsed.draftOrder ?? null,
         });
+      } else if (prevSaved) {
+        // One-time migration to v2: clear all users' old order history and free occupied tables
+        const parsed = JSON.parse(prevSaved) as Partial<StoreState>;
+        const loadedSettings = parsed.settings ?? DEFAULT_SETTINGS;
+        const migratedSettings = {
+          ...loadedSettings,
+          restaurantName:
+            loadedSettings.restaurantName === "Zaika Darbar"
+              ? DEFAULT_SETTINGS.restaurantName
+              : loadedSettings.restaurantName,
+          tagline:
+            loadedSettings.restaurantName === "Zaika Darbar"
+              ? DEFAULT_SETTINGS.tagline
+              : loadedSettings.tagline,
+          phone:
+            loadedSettings.phone === "+91 98765 43210"
+              ? DEFAULT_SETTINGS.phone
+              : loadedSettings.phone,
+        };
+        const migrateCustomer = (c: CustomerUser): CustomerUser =>
+          c.phone === "9876543210" || c.email === "rahul@example.com"
+            ? {
+              ...c,
+              name: "Nishant Rana",
+              phone: "9720656190",
+              email: "nishantrana9720@gmail.com",
+              password: c.password === "1234" ? "Apni@123" : c.password,
+            }
+            : c;
+        const loadedCustomers = (parsed.customers ?? DEFAULT_CUSTOMERS).map(
+          migrateCustomer
+        );
+        const migratedCurrent = parsed.currentCustomer
+          ? migrateCustomer(parsed.currentCustomer)
+          : null;
+        const resetTables = (parsed.tables ?? DEFAULT_TABLES).map((t) =>
+          t.status === "occupied" || t.status === "billing"
+            ? { ...t, status: "available" as const }
+            : t
+        );
+        const migratedState: StoreState = {
+          settings: migratedSettings,
+          tables: resetTables,
+          menu: parsed.menu ?? DEFAULT_MENU,
+          orders: [],
+          reservations: parsed.reservations ?? DEFAULT_RESERVATIONS,
+          customers: loadedCustomers,
+          currentCustomer: migratedCurrent,
+          draftOrder: null,
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(migratedState));
+        setState(migratedState);
       }
     } catch {
       // Ignore corrupt localStorage and fall back to seed
@@ -165,7 +245,25 @@ export function RestaurantProvider({
       }
     };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+
+    // Lightweight fallback sync every 2s for live kitchen updates
+    let lastRaw = localStorage.getItem(STORAGE_KEY);
+    const poll = setInterval(() => {
+      try {
+        const latest = localStorage.getItem(STORAGE_KEY);
+        if (latest && latest !== lastRaw) {
+          lastRaw = latest;
+          setState(JSON.parse(latest));
+        }
+      } catch {
+        // ignore
+      }
+    }, 2000);
+
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      clearInterval(poll);
+    };
   }, []);
 
   const commit = (updater: (prev: StoreState) => StoreState) => {
@@ -418,18 +516,30 @@ export function RestaurantProvider({
         tableId === "TAKEAWAY"
           ? prev.tables
           : prev.tables.map((t) =>
-              t.id === tableId ? { ...t, status: "occupied" } : t
-            ),
+            t.id === tableId ? { ...t, status: "occupied" } : t
+          ),
     }));
 
     return newOrder;
   };
 
-  const updateOrderStatus = (orderId: number, status: OrderStatus) => {
+  const updateOrderStatus = (
+    orderId: number,
+    status: OrderStatus,
+    actor: "user" | "staff" = "staff"
+  ) => {
+    const now = new Date().toISOString();
     commit((prev) => {
       const target = prev.orders.find((o) => o.id === orderId);
       const nextOrders = prev.orders.map((o) =>
-        o.id === orderId ? { ...o, status } : o
+        o.id === orderId
+          ? {
+              ...o,
+              status,
+              updated_at: now,
+              cancelled_by: status === "cancelled" ? actor : o.cancelled_by,
+            }
+          : o
       );
 
       let nextTables = prev.tables;
@@ -480,8 +590,8 @@ export function RestaurantProvider({
             payment_method: paymentMethod,
             status:
               o.status === "pending" ||
-              o.status === "preparing" ||
-              o.status === "ready"
+                o.status === "preparing" ||
+                o.status === "ready"
                 ? ("served" as const)
                 : o.status,
           };
@@ -606,6 +716,26 @@ export function RestaurantProvider({
     }));
   };
 
+  const clearAllOrdersHistory = () => {
+    try {
+      localStorage.removeItem(PREV_STORAGE_KEY_V2);
+      localStorage.removeItem(PREV_STORAGE_KEY);
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    commit((prev) => ({
+      ...prev,
+      orders: [],
+      draftOrder: null,
+      tables: prev.tables.map((t) =>
+        t.status === "occupied" || t.status === "billing"
+          ? { ...t, status: "available" }
+          : t
+      ),
+    }));
+  };
+
   const resetDemoData = () => {
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -638,6 +768,7 @@ export function RestaurantProvider({
         deleteReservation,
         updateSettings,
         setDraftOrder,
+        clearAllOrdersHistory,
         resetDemoData,
       }}
     >

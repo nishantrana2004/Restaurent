@@ -69,6 +69,8 @@ export interface Order {
   payment_status: PaymentStatus;
   payment_method: string;
   created_at: string;
+  updated_at?: string;
+  cancelled_by?: "user" | "staff";
   is_addon?: boolean;
   items: OrderItem[];
 }

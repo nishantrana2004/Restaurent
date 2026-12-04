@@ -17,6 +17,7 @@ import {
   Save,
   UserCircle2,
 } from "lucide-react";
+import { BackToHome } from "@/components/BackToHome";
 import { Navbar } from "@/components/Navbar";
 import { VegBadge } from "@/components/VegBadge";
 import { useRestaurant } from "@/context/RestaurantContext";
@@ -165,8 +166,9 @@ export default function ProfilePage() {
     return (
       <div className="min-h-screen">
         <Navbar />
-        <div className="mx-auto max-w-md px-4 py-20 text-center">
-          <div className="rounded-2xl border border-amber-200 bg-white p-8 shadow-sm">
+        <div className="mx-auto max-w-md px-4 pt-6 pb-20 text-center">
+          <BackToHome currentLabel="Profile" />
+          <div className="mt-8 rounded-2xl border border-amber-200 bg-white p-8 shadow-sm">
             <UserCircle2 className="mx-auto h-12 w-12 text-saffron-500" />
             <h1 className="mt-3 text-xl font-extrabold text-stone-900">
               Please Login First
@@ -191,35 +193,38 @@ export default function ProfilePage() {
     <div className="min-h-screen pb-16">
       <Navbar />
 
-      <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6">
+      <div className="mx-auto max-w-7xl px-3 pt-4 sm:px-6 sm:pt-6">
+        <BackToHome currentLabel="Profile & Order History" />
         {/* Header Card */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-gradient-to-r from-stone-900 to-amber-950 p-6 text-white shadow-sm">
-          <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-saffron-500 text-2xl font-extrabold text-white">
+        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-amber-200 bg-gradient-to-r from-stone-900 to-amber-950 p-4 text-white shadow-sm sm:p-6 md:flex-row md:items-center">
+          <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-saffron-500 text-xl font-extrabold text-white sm:h-14 sm:w-14 sm:text-2xl">
               {currentCustomer.name.charAt(0).toUpperCase()}
             </div>
-            <div>
-              <h1 className="text-xl font-extrabold sm:text-2xl">
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-extrabold sm:text-2xl">
                 {currentCustomer.name}
               </h1>
-              <p className="text-xs text-amber-200">
+              <p className="truncate text-xs text-amber-200">
                 {currentCustomer.phone} · {currentCustomer.email}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="rounded-xl bg-white/10 px-4 py-2 text-center">
+          <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+            <div className="rounded-xl bg-white/10 px-3 py-2 text-center sm:px-4">
               <p className="text-[10px] uppercase tracking-wider text-amber-200">
-                Total Orders
+                Orders
               </p>
-              <p className="text-lg font-extrabold">{myOrders.length}</p>
+              <p className="text-base font-extrabold sm:text-lg">
+                {myOrders.length}
+              </p>
             </div>
-            <div className="rounded-xl bg-white/10 px-4 py-2 text-center">
+            <div className="rounded-xl bg-white/10 px-3 py-2 text-center sm:px-4">
               <p className="text-[10px] uppercase tracking-wider text-amber-200">
-                Total Spent
+                Spent
               </p>
-              <p className="text-lg font-extrabold">
+              <p className="text-base font-extrabold sm:text-lg">
                 {settings.currency}
                 {totalSpent.toFixed(0)}
               </p>
@@ -229,10 +234,10 @@ export default function ProfilePage() {
                 logoutCustomer();
                 router.push("/login");
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/20"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-bold text-white hover:bg-white/20 sm:px-4 sm:py-2.5"
             >
               <LogOut className="h-4 w-4" />
-              Logout
+              <span>Logout</span>
             </button>
           </div>
         </div>
@@ -560,7 +565,7 @@ export default function ProfilePage() {
                         </p>
                       )}
 
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="mt-3 flex flex-col items-stretch justify-between gap-2.5 sm:flex-row sm:items-center">
                         <div className="text-xs text-stone-600">
                           Subtotal: {settings.currency}
                           {ord.subtotal.toFixed(2)} · GST: {settings.currency}
@@ -573,7 +578,7 @@ export default function ProfilePage() {
                         <button
                           type="button"
                           onClick={() => handleReorder(ord.items)}
-                          className="inline-flex items-center gap-1 rounded-xl border border-saffron-300 bg-saffron-50 px-3 py-1.5 text-[11px] font-bold text-saffron-800 hover:bg-saffron-100"
+                          className="inline-flex w-full items-center justify-center gap-1 rounded-xl border border-saffron-300 bg-saffron-50 px-3 py-2 text-[11px] font-bold text-saffron-800 hover:bg-saffron-100 sm:w-auto sm:py-1.5"
                         >
                           <RotateCcw className="h-3 w-3" />
                           Reorder Same Items
